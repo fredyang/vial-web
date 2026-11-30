@@ -154,6 +154,20 @@ static PyObject * vialglue_save_layout(PyObject *self, PyObject *args) {
     return PyLong_FromLong(0);
 }
 
+static PyObject * vialglue_clipboard_write(PyObject *self, PyObject *args) {
+    const char *text;
+    Py_ssize_t size;
+
+    if (!PyArg_ParseTuple(args, "s#", &text, &size))
+        return NULL;
+
+    EM_ASM({
+        postMessage({cmd: "clipboard_write", text: UTF8ToString($0, $1)});
+    }, text, size);
+
+    Py_RETURN_NONE;
+}
+
 static PyObject* vialglue_fatal_error(PyObject *self, PyObject *args) {
     const char *msg;
 
@@ -177,6 +191,7 @@ static PyMethodDef VialglueMethods[] = {
     {"get_device_desc",  vialglue_get_device_desc, METH_VARARGS, ""},
     {"load_layout",  vialglue_load_layout, METH_VARARGS, ""},
     {"save_layout",  vialglue_save_layout, METH_VARARGS, ""},
+    {"clipboard_write",  vialglue_clipboard_write, METH_VARARGS, ""},
     {"fatal_error",  vialglue_fatal_error, METH_VARARGS, ""},
     {NULL, NULL, 0, NULL}
 };

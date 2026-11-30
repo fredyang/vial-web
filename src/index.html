@@ -98,6 +98,55 @@ body {
     Module.canvas = document.getElementById("canvas");
     Module.qtCanvasElements = [Module.canvas];
 
+    function runPython(payload) {
+        PThread.runningWorkers[0].postMessage({cmd: "py", payload: payload});
+    }
+
+    function callPythonWithClipboardText(functionName, text) {
+        runPython(`import webmain;webmain.${functionName}(${JSON.stringify(text)})`);
+    }
+
+    async function readBrowserClipboard(functionName) {
+        try {
+            const text = await navigator.clipboard.readText();
+            callPythonWithClipboardText(functionName, text);
+        } catch (error) {
+            console.error("Unable to read the browser clipboard:", error);
+        }
+    }
+
+    function handleClipboardShortcut(event) {
+        if (event.target !== Module.canvas || (!event.ctrlKey && !event.metaKey) || event.altKey) {
+            return;
+        }
+
+        const key = event.key.toLowerCase();
+        if (key !== "c" && key !== "x" && key !== "v") {
+            return;
+        }
+
+        event.preventDefault();
+        event.stopImmediatePropagation();
+
+        if (key === "v") {
+            readBrowserClipboard("on_browser_clipboard_paste");
+        } else {
+            runPython(`import webmain;webmain.on_browser_clipboard_${key === "c" ? "copy" : "cut"}()`);
+        }
+    }
+
+    // Qt runs in a worker, where the browser Clipboard API is unavailable.
+    // Capture shortcuts before Qt's WASM platform plugin discards them.
+    document.addEventListener("keydown", handleClipboardShortcut, true);
+
+    // Keep Qt's internal clipboard current before its context menu opens. This
+    // allows the standard Paste action in QLineEdit/QTextEdit to use browser text.
+    document.addEventListener("contextmenu", function(event) {
+        if (event.target === Module.canvas) {
+            readBrowserClipboard("on_browser_clipboard_sync");
+        }
+    }, true);
+
     function read_timeout() {
         console.log("device read timed out!");
         _vialglue_set_response_error();
@@ -135,6 +184,10 @@ body {
             loadLayout();
         } else if (e.data.cmd == "save_layout") {
             saveLayout(e.data.layout);
+        } else if (e.data.cmd == "clipboard_write") {
+            navigator.clipboard.writeText(e.data.text).catch(function(error) {
+                console.error("Unable to write to the browser clipboard:", error);
+            });
         } else if (e.data.cmd == "fatal_error") {
             alert(e.data.msg);
         }
@@ -237,7 +290,7 @@ body {
         _vialglue_set_device_desc(allocateUTF8(JSON.stringify(device_desc)));
 
         btn.value = "Starting up....";
-        PThread.runningWorkers[0].postMessage({cmd: "py", payload: "import webmain;webmain.main(qtApp)"});
+        runPython("import webmain;webmain.main(qtApp)");
 
         g_animation = setInterval(update_animation, 500);
         g_animation_counter = 0;
